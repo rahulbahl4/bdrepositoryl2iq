@@ -817,11 +817,11 @@
       const meter = (u) => `<div class="hbar"><div class="meter ${u > 100.5 ? 'over' : u >= 99.5 ? 'full' : ''}"><i style="width:${Math.min(100, u)}%"></i></div><span>${pct(Math.min(u, 999))}</span></div>`;
       return `<tr>
         <td><div class="cell-person"><div class="avatar" style="background:${p.color || hashColor(p.name)}">${esc(initials(p.name))}</div><b>${esc(p.name)}</b></div></td>
-        <td>${esc(p.role || '—')}</td>
         <td><select class="inline-select" data-person-disc="${p.id}" aria-label="Role for ${esc(p.name)}">
           <option value="">No role</option>
           ${sortedDisciplines().map((d) => `<option value="${d.id}" ${d.id === p.disciplineId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
           <option value="__new">+ New role…</option></select></td>
+        <td>${esc(p.role || '—')}</td>
         <td>${esc(p.region || '—')}</td>
         <td class="num">${round1(p.capacity)}h</td>
         <td>${meter(thisWeek.util)}</td>
@@ -832,7 +832,7 @@
     main.innerHTML = `<div class="page">
       <h2>People</h2><p class="lede">Your team, their capacity, and how booked they are.</p>
       <div class="card"><div class="table-wrap"><table class="people-table">
-        <thead><tr><th>Name</th><th>Discipline</th><th>Role</th><th>State / region</th><th class="num">Capacity/day</th><th>This week</th><th>Next 4 weeks</th><th class="num">Free (4 wks)</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>Discipline</th><th>State / region</th><th class="num">Capacity/day</th><th>This week</th><th>Next 4 weeks</th><th class="num">Free (4 wks)</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="empty-state">No people yet.</td></tr>'}</tbody>
       </table></div></div>
       <div class="card"><h3>Roles</h3><div class="table-wrap"><table>
