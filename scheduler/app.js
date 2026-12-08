@@ -286,6 +286,8 @@
   const closureFor = (person, day) => closuresOn(day).find((c) => appliesTo(c, person)) || null;
   const closureLabel = (c) => `${c.kind === 'shutdown' ? 'Shutdown' : 'Public holiday'}: ${c.name}${c.region ? ` (${c.region})` : ''}`;
   // ----- disciplines & project budgets
+  // Naming: in the data, the managed list is `disciplines` (person.disciplineId) and the free-text field is `role`.
+  // On screen they are swapped: the managed list is called "Role" and the free-text field "Discipline".
   const findDiscipline = (id) => state.disciplines.find((x) => x.id === id);
   const discName = (p) => (findDiscipline(p.disciplineId) || {}).name || '';
   const sortedDisciplines = () => [...state.disciplines].sort((a, b) => a.name.localeCompare(b.name));
@@ -471,7 +473,7 @@
       <select id="projectFilter"><option value="">All projects</option>${projOpts}</select>
       ${scenarioSelect()}
       <label class="toggle">Group by <select id="groupBy">
-        ${[['none', 'None'], ['discipline', 'Discipline'], ['project', 'Project']].map(([v, l]) => `<option value="${v}" ${ui.groupBy === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['none', 'None'], ['discipline', 'Role'], ['project', 'Project']].map(([v, l]) => `<option value="${v}" ${ui.groupBy === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select></label>`;
   }
 
@@ -529,15 +531,15 @@
     else {
       // Unfilled slots sit with their discipline (or in their own group when not grouping).
       const slots = ui.search.trim() ? [] : visibleSlots(ctx);
-      const slotKey = (a) => discNameById(a.disciplineId) || 'No discipline';
+      const slotKey = (a) => discNameById(a.disciplineId) || 'No role';
       const groups = new Map();
       for (const p of people) {
-        const key = ui.groupBy === 'discipline' ? (discName(p) || 'No discipline') : '';
+        const key = ui.groupBy === 'discipline' ? (discName(p) || 'No role') : '';
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(p);
       }
       if (ui.groupBy === 'discipline') for (const a of slots) if (!groups.has(slotKey(a))) groups.set(slotKey(a), []);
-      const keys = [...groups.keys()].sort((a, b) => (a === 'No discipline') - (b === 'No discipline') || a.localeCompare(b));
+      const keys = [...groups.keys()].sort((a, b) => (a === 'No role') - (b === 'No role') || a.localeCompare(b));
       for (const key of keys) {
         const members = groups.get(key);
         if (ui.groupBy === 'discipline') rows += `<div class="group"><div class="group-side">${esc(key)}<span>${members.length}</span></div><div style="width:${width}px"></div></div>`;
@@ -805,7 +807,7 @@
     $('#schedule')?.remove();
     main.className = '';
     toolbar.innerHTML = `<button class="btn primary" data-act="new-person">+ Add person</button>
-      <button class="btn" data-act="new-discipline">+ Discipline</button>
+      <button class="btn" data-act="new-discipline">+ Role</button>
       <button class="btn" data-act="bulk-leave">+ Time off</button>
       <span class="spacer"></span>${scenarioSelect()}`;
     const wk = startOfWeek(todayStr());
@@ -816,10 +818,10 @@
       return `<tr>
         <td><div class="cell-person"><div class="avatar" style="background:${p.color || hashColor(p.name)}">${esc(initials(p.name))}</div><b>${esc(p.name)}</b></div></td>
         <td>${esc(p.role || '—')}</td>
-        <td><select class="inline-select" data-person-disc="${p.id}" aria-label="Discipline for ${esc(p.name)}">
-          <option value="">No discipline</option>
+        <td><select class="inline-select" data-person-disc="${p.id}" aria-label="Role for ${esc(p.name)}">
+          <option value="">No role</option>
           ${sortedDisciplines().map((d) => `<option value="${d.id}" ${d.id === p.disciplineId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
-          <option value="__new">+ New discipline…</option></select></td>
+          <option value="__new">+ New role…</option></select></td>
         <td>${esc(p.region || '—')}</td>
         <td class="num">${round1(p.capacity)}h</td>
         <td>${meter(thisWeek.util)}</td>
@@ -830,16 +832,16 @@
     main.innerHTML = `<div class="page">
       <h2>People</h2><p class="lede">Your team, their capacity, and how booked they are.</p>
       <div class="card"><div class="table-wrap"><table class="people-table">
-        <thead><tr><th>Name</th><th>Role</th><th>Discipline</th><th>State / region</th><th class="num">Capacity/day</th><th>This week</th><th>Next 4 weeks</th><th class="num">Free (4 wks)</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Discipline</th><th>Role</th><th>State / region</th><th class="num">Capacity/day</th><th>This week</th><th>Next 4 weeks</th><th class="num">Free (4 wks)</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="empty-state">No people yet.</td></tr>'}</tbody>
       </table></div></div>
-      <div class="card"><h3>Disciplines</h3><div class="table-wrap"><table>
-        <thead><tr><th>Discipline</th><th class="num">People</th><th></th></tr></thead>
+      <div class="card"><h3>Roles</h3><div class="table-wrap"><table>
+        <thead><tr><th>Role</th><th class="num">People</th><th></th></tr></thead>
         <tbody>${sortedDisciplines().map((d) => `<tr><td><b>${esc(d.name)}</b></td>
           <td class="num">${state.people.filter((p) => p.disciplineId === d.id).length}</td>
           <td><div class="actions"><button class="btn sm" data-act="rename-discipline" data-id="${d.id}">Rename</button>
             <button class="btn sm danger" data-act="delete-discipline" data-id="${d.id}">Delete</button></div></td></tr>`).join('')
-          || '<tr><td colspan="3" class="hint">No disciplines yet. Add one, e.g. Design or Engineering.</td></tr>'}</tbody>
+          || '<tr><td colspan="3" class="hint">No roles yet. Add one, e.g. Controls Engineering or Commissioning.</td></tr>'}</tbody>
       </table></div></div></div>`;
   }
 
@@ -930,7 +932,7 @@
       const h = hoursInRange(a, a.start, a.end);
       total += h;
       if (a.personId) filled += h;
-      const k = discNameById(allocDiscipline(a)) || 'No discipline';
+      const k = discNameById(allocDiscipline(a)) || 'No role';
       byDisc.set(k, (byDisc.get(k) || 0) + h);
     }
     return { total, filled, open: total - filled, slots: allocs.filter(isSlot).length, byDisc: [...byDisc].sort((a, b) => b[1] - a[1]) };
@@ -988,7 +990,7 @@
       <div class="card"><div class="table-wrap"><table class="pipe-table">
         <thead><tr><th>Project</th><th>Win chance</th><th>Decision</th><th>Dates</th><th>Hours needed</th><th>Filled</th><th>Clashes</th><th></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="8"><div class="empty-state" style="padding:30px"><h3>No pipeline projects yet</h3>
-          <p>Add a potential win, then add unfilled slots for the disciplines it needs.</p>
+          <p>Add a potential win, then add unfilled slots for the roles it needs.</p>
           <button class="btn primary" data-act="new-pipeline">+ Pipeline project</button></div></td></tr>`}</tbody>
       </table></div></div>
       ${lost.length ? `<div class="card"><h3>Lost</h3><div class="table-wrap"><table>
@@ -1056,10 +1058,10 @@
   }
   function forecast(weeks) {
     const excluded = fcExcluded();
-    const discs = [...sortedDisciplines(), { id: '', name: 'No discipline' }];
+    const discs = [...sortedDisciplines(), { id: '', name: 'No role' }];
     const blank = () => weeks.map((ws) => ({ ws, cap: 0, confirmed: 0, pipeline: 0, unfilled: 0, bids: new Map() }));
     const rows = new Map(discs.map((d) => [d.id, { id: d.id, name: d.name, people: 0, weeks: blank() }]));
-    const total = { id: '*', name: 'All disciplines', people: state.people.length, weeks: blank() };
+    const total = { id: '*', name: 'All roles', people: state.people.length, weeks: blank() };
     const first = weeks[0], last = addDays(weeks[weeks.length - 1], 6);
     for (const p of state.people) {
       const row = rows.get(rows.has(p.disciplineId) ? p.disciplineId : '');
@@ -1186,10 +1188,10 @@
     const ranked = [...list].sort((a, b) => shortfall(b).hours - shortfall(a).hours || a.name.localeCompare(b.name));
     main.innerHTML = `<div class="page">
       <h2>Capacity vs demand</h2>
-      <p class="lede">Each discipline's available hours (after leave and public holidays) against the work booked or planned for it, week by week.
+      <p class="lede">Each role's available hours (after leave and public holidays) against the work booked or planned for it, week by week.
         Use <b>Show</b> and the bid buttons to test what happens if particular bids win.</p>
       ${bidChips}${legend}
-      <div class="card fc-card"><h3>All disciplines · ${total.people} people</h3>${fcSummary(total)}<div class="fc-chart" data-key="*" data-h="260"></div>${fcTable(total)}</div>
+      <div class="card fc-card"><h3>All roles · ${total.people} ${total.people === 1 ? 'person' : 'people'}</h3>${fcSummary(total)}<div class="fc-chart" data-key="*" data-h="260"></div>${fcTable(total)}</div>
       <div class="fc-grid">${ranked.map((r) => `<div class="card fc-card"><h3>${esc(r.name)} · ${r.people} ${r.people === 1 ? 'person' : 'people'}</h3>
         ${fcSummary(r)}<div class="fc-chart" data-key="${r.id || '_none'}" data-h="210"></div>${fcTable(r)}</div>`).join('')}</div>
     </div>
@@ -1232,7 +1234,7 @@
   main.addEventListener('mouseleave', () => { const t = $('#fcTip'); if (t) t.hidden = true; });
   function fcCsv() {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [['Discipline', 'Week of', 'Capacity', 'Confirmed', 'Pipeline (named)', 'Unfilled slots', 'Total demand', 'Gap'].join(',')];
+    const lines = [['Role', 'Week of', 'Capacity', 'Confirmed', 'Pipeline (named)', 'Unfilled slots', 'Total demand', 'Gap'].join(',')];
     for (const r of Object.values(fcRows)) for (const x of r.weeks) {
       lines.push([r.name, x.ws, round1(x.cap), round1(x.confirmed), round1(x.pipeline), round1(x.unfilled), round1(demandOf(x)), round1(x.cap - demandOf(x))].map(q).join(','));
     }
@@ -1416,7 +1418,7 @@
     const personOpts = `<option value="" ${slotMode ? 'selected' : ''}>— Unfilled slot (name someone later) —</option>`
       + state.people.map((p) => `<option value="${p.id}" ${p.id === a.personId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
     const projOpts = projects.map((p) => `<option value="${p.id}" ${p.id === a.projectId ? 'selected' : ''}>${esc(p.name)}${p.client ? ` — ${esc(p.client)}` : ''}${isPipeline(p) ? ` (pipeline ${p.winChance}%)` : ''}</option>`).join('');
-    const discOpts = `<option value="">Any discipline</option>${sortedDisciplines().map((d) => `<option value="${d.id}" ${d.id === a.disciplineId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}`;
+    const discOpts = `<option value="">Any role</option>${sortedDisciplines().map((d) => `<option value="${d.id}" ${d.id === a.disciplineId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}`;
     modal({
       title: isNew ? (slotMode ? 'Add unfilled slot' : 'Schedule work') : (a.type === 'timeoff' ? 'Edit time off' : slotMode ? 'Unfilled slot' : 'Edit allocation'),
       wide: true,
@@ -1427,7 +1429,7 @@
         </div>
         <label class="field">Person<select name="personId">${personOpts}</select></label>
         <div class="grid2 slot-only">
-          <label class="field">Discipline needed<select name="disciplineId">${discOpts}</select></label>
+          <label class="field">Role needed<select name="disciplineId">${discOpts}</select></label>
           ${isNew ? '<label class="field">How many people<input type="number" name="count" min="1" max="20" step="1" value="1"></label>' : '<span></span>'}
         </div>
         <div class="field proj-only"><span>Project</span>
@@ -1606,7 +1608,7 @@
         const status = fit.overDays ? `<span class="s-bad">would be overbooked on ${fit.overDays} day${fit.overDays === 1 ? '' : 's'}</span>` : '<span class="s-ok">fits</span>';
         return `<div class="s-row">
           <div class="avatar" style="background:${p.color || hashColor(p.name)}">${esc(initials(p.name))}</div>
-          <div class="s-who"><b>${esc(p.name)}</b><span>${esc(discName(p) || 'No discipline')}${match ? '' : ' · different discipline'}</span></div>
+          <div class="s-who"><b>${esc(p.name)}</b><span>${esc(discName(p) || 'No role')}${match ? '' : ' · different role'}</span></div>
           <div class="s-fit"><div class="meter ${fit.freePct < 20 ? 'over' : ''}"><i style="width:${Math.min(100, fit.freePct)}%"></i></div>
             <span>${pct(fit.freePct)} free · ${status}${notes.length ? ` · ${notes.join(', ')}` : ''}</span></div>
           <button type="button" class="btn sm" data-assign="${p.id}">Assign</button>
@@ -1969,15 +1971,15 @@
   function openPersonModal(p) {
     const isNew = !p;
     p = p || { name: '', role: '', disciplineId: '', capacity: 8 };
-    const discOpts = () => `<option value="">No discipline</option>${sortedDisciplines().map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}`;
+    const discOpts = () => `<option value="">No role</option>${sortedDisciplines().map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}`;
     modal({
       title: isNew ? 'Add person' : 'Edit person',
       body: `
         <label class="field">Name<input name="name" value="${esc(p.name)}" required placeholder="e.g. Jordan Lee"></label>
         <div class="grid2">
-          <label class="field">Role<input name="role" value="${esc(p.role)}" placeholder="e.g. Designer"></label>
-          <div class="field"><span>Discipline</span><div class="inline"><select name="disciplineId">${discOpts()}</select>
-            <button type="button" class="btn" id="quickDisc" title="Add a discipline">+ New</button></div></div>
+          <label class="field">Discipline<input name="role" value="${esc(p.role)}" placeholder="e.g. PLC Programmer"></label>
+          <div class="field"><span>Role</span><div class="inline"><select name="disciplineId">${discOpts()}</select>
+            <button type="button" class="btn" id="quickDisc" title="Add a role">+ New</button></div></div>
         </div>
         <label class="field">State / territory (for public holidays)${regionSelect(p.region || '', 'None (company-wide holidays only)')}</label>
         <label class="field">Work hours per day (Mon–Fri)<input type="number" name="capacity" min="0" max="24" step="0.5" value="${p.capacity}"></label>`,
@@ -2041,7 +2043,7 @@
         </div>
         ${isNew && templates.length ? `<label class="field">Copy phases and staffing from (optional)<select name="template">
             <option value="">— Start blank —</option>${templates.map((x) => `<option value="${x.id}">${esc(x.name)}${x.client ? ` — ${esc(x.client)}` : ''}</option>`).join('')}</select>
-          <span class="hint" style="font-weight:400">Phases are copied, and each booking becomes an unfilled slot for that person's discipline, moved to your start date.</span></label>` : ''}
+          <span class="hint" style="font-weight:400">Phases are copied, and each booking becomes an unfilled slot for that person's role, moved to your start date.</span></label>` : ''}
         <label class="field">Client<input name="client" value="${esc(p.client)}" list="clientList" placeholder="Optional"></label>
         <datalist id="clientList">${clients.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
         <div class="grid2">
@@ -2146,35 +2148,35 @@
   }
 
   function addDiscipline() {
-    const name = (prompt('New discipline name, e.g. Design') || '').trim();
+    const name = (prompt('New role name, e.g. Commissioning') || '').trim();
     if (!name) return null;
     const existing = state.disciplines.find((d) => d.name.toLowerCase() === name.toLowerCase());
     if (existing) { toast(`"${existing.name}" already exists`); return existing; }
     const d = { id: uid(), name };
     commit((st) => st.disciplines.push(d));
-    toast('Discipline added');
+    toast('Role added');
     return d;
   }
   function renameDiscipline(id) {
     const d = findDiscipline(id);
     if (!d) return;
-    const name = (prompt('Rename discipline', d.name) || '').trim();
+    const name = (prompt('Rename role', d.name) || '').trim();
     if (!name || name === d.name) return;
     if (state.disciplines.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) { toast(`"${name}" already exists`); return; }
     commit((st) => { st.disciplines.find((x) => x.id === id).name = name; });
-    toast('Discipline renamed');
+    toast('Role renamed');
   }
   function deleteDiscipline(id) {
     const d = findDiscipline(id);
     if (!d) return;
     const n = state.people.filter((p) => p.disciplineId === id).length;
-    if (!confirm(`Delete "${d.name}"?${n ? ` ${n} ${n === 1 ? 'person' : 'people'} will have no discipline.` : ''}`)) return;
+    if (!confirm(`Delete "${d.name}"?${n ? ` ${n} ${n === 1 ? 'person' : 'people'} will have no role.` : ''}`)) return;
     commit((st) => {
       st.disciplines = st.disciplines.filter((x) => x.id !== id);
       for (const p of st.people) if (p.disciplineId === id) p.disciplineId = '';
       for (const a of st.allocations) if (a.disciplineId === id) a.disciplineId = '';
     });
-    toast('Discipline deleted — Ctrl+Z to undo');
+    toast('Role deleted — Ctrl+Z to undo');
   }
 
   // ---------------------------------------------------------------- toast
@@ -2391,7 +2393,7 @@
       }
       const person = findPerson(pid);
       commit((st) => { st.people.find((x) => x.id === pid).disciplineId = did; });
-      toast(`${person.name} is now in ${discNameById(did) || 'no discipline'}`);
+      toast(`${person.name}'s role is now ${discNameById(did) || 'blank'}`);
       return;
     }
     if (id === 'projectFilter') {
@@ -2434,10 +2436,10 @@
     else if (action === 'import') $('#importFile').click();
     else if (action === 'csv') {
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const lines = [['Person', 'Discipline', 'Type', 'Project', 'Project status', 'Win chance', 'Client', 'Start', 'End', 'Hours/day', 'Total hours', 'Tentative', 'Notes'].join(',')];
+      const lines = [['Person', 'Role', 'Discipline', 'Type', 'Project', 'Project status', 'Win chance', 'Client', 'Start', 'End', 'Hours/day', 'Total hours', 'Tentative', 'Notes'].join(',')];
       for (const a of [...state.allocations].sort((x, y) => (x.start < y.start ? -1 : 1))) {
         const p = findPerson(a.personId) || {}, pr = findProject(a.projectId) || {};
-        lines.push([isSlot(a) ? 'Unfilled slot' : p.name, discNameById(allocDiscipline(a)), a.type === 'timeoff' ? `Time off: ${a.leaveType || 'Other'}` : isSlot(a) ? 'Unfilled slot' : 'Project',
+        lines.push([isSlot(a) ? 'Unfilled slot' : p.name, discNameById(allocDiscipline(a)), p.role || '', a.type === 'timeoff' ? `Time off: ${a.leaveType || 'Other'}` : isSlot(a) ? 'Unfilled slot' : 'Project',
           pr.name, pr.status || '', pr.status === 'pipeline' ? `${pr.winChance}%` : '', pr.client, a.start, a.end, a.hoursPerDay, hoursInRange(a, a.start, a.end), a.tentative ? 'yes' : '', a.notes].map(q).join(','));
       }
       download(`baseline-schedule-${todayStr()}.csv`, lines.join('\n'), 'text/csv'); toast('CSV exported');
