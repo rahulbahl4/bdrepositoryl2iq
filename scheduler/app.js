@@ -82,6 +82,7 @@
     if (!Array.isArray(d.holidays)) d.holidays = [];
     if (!Array.isArray(d.shutdowns)) d.shutdowns = [];
     if (!Array.isArray(d.disciplines)) d.disciplines = [];
+    if (!Array.isArray(d.tagCatalogue)) d.tagCatalogue = []; // discipline names created up front, even if nobody has them yet
     // Older data stored a free-text "dept" on each person; turn those into disciplines.
     for (const person of d.people) {
       if ('dept' in person) {
@@ -298,7 +299,8 @@
   const sortedDisciplines = () => [...state.disciplines].sort((a, b) => a.name.localeCompare(b.name));
   const tagsOf = (p) => (Array.isArray(p.disciplines) ? p.disciplines : []);
   // Every discipline tag in use, for suggestions.
-  const allTags = () => [...new Set(state.people.flatMap(tagsOf))].sort((a, b) => a.localeCompare(b));
+  const allTags = () => [...new Set([...(state.tagCatalogue || []), ...state.people.flatMap(tagsOf)])].sort((a, b) => a.localeCompare(b));
+  const sameTag = (a, b) => a.toLowerCase() === b.toLowerCase();
   const tagChips = (list) => list.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('');
   const projectUsed = (pr) => state.allocations.reduce((sum, a) => sum + (a.projectId === pr.id && a.type === 'task' ? hoursInRange(a, a.start, a.end) : 0), 0);
   const outsideProject = (a, pr) => !!pr && a.type === 'task' && ((pr.start && a.start < pr.start) || (pr.end && a.end > pr.end));
@@ -817,6 +819,7 @@
     main.className = '';
     toolbar.innerHTML = `<button class="btn primary" data-act="new-person">+ Add person</button>
       <button class="btn" data-act="new-discipline">+ Role</button>
+      <button class="btn" data-act="bulk-tags">+ Disciplines</button>
       <button class="btn" data-act="bulk-leave">+ Time off</button>
       <span class="spacer"></span>${scenarioSelect()}`;
     const wk = startOfWeek(todayStr());
@@ -852,6 +855,17 @@
           <td><div class="actions"><button class="btn sm" data-act="rename-discipline" data-id="${d.id}">Rename</button>
             <button class="btn sm danger" data-act="delete-discipline" data-id="${d.id}">Delete</button></div></td></tr>`).join('')
           || '<tr><td colspan="3" class="hint">No roles yet. Add one, e.g. Controls Engineering or Commissioning.</td></tr>'}</tbody>
+      </table></div></div>
+      <div class="card"><h3>Disciplines <button class="btn sm" data-act="bulk-tags" style="float:right;margin-top:-4px">+ Add several</button></h3><div class="table-wrap"><table>
+        <thead><tr><th>Discipline</th><th>People</th><th></th></tr></thead>
+        <tbody>${allTags().map((t) => {
+          const who = state.people.filter((p) => tagsOf(p).includes(t));
+          return `<tr><td><span class="tag-chip">${esc(t)}</span></td>
+          <td class="tag-who" title="${esc(who.map((p) => p.name).join(', '))}">${who.length ? `${who.length} · <span class="hint">${esc(who.slice(0, 4).map((p) => p.name.split(' ')[0]).join(', '))}${who.length > 4 ? '…' : ''}</span>` : '<span class="hint">Nobody yet</span>'}</td>
+          <td><div class="actions"><button class="btn sm" data-act="assign-tag" data-tag="${esc(t)}">Assign people</button>
+            <button class="btn sm" data-act="rename-tag" data-tag="${esc(t)}">Rename</button>
+            <button class="btn sm danger" data-act="delete-tag" data-tag="${esc(t)}">Delete</button></div></td></tr>`;
+        }).join('') || '<tr><td colspan="3" class="hint">No disciplines yet. Use + Add several to paste a list.</td></tr>'}</tbody>
       </table></div></div></div>`;
   }
 
@@ -2035,6 +2049,102 @@
     if (pop && !pop.contains(ev.target) && !ev.target.closest('[data-edit-tags]')) { closeTagPopover(); render(); }
   });
 
+  // ----- disciplines in bulk: create many, assign to many, rename or delete everywhere
+  function openBulkTagsModal() {
+    modal({
+      title: 'Add disciplines',
+      body: `
+        <label class="field">Disciplines<textarea name="list" rows="8" placeholder="PLC Programmer\nSCADA Engineer\nHMI Developer\nOT Network, Instrumentation, Electrical Design"></textarea></label>
+        <p class="hint" style="margin:0">One per line, or separated by commas. You can paste straight from a spreadsheet column. Duplicates are skipped.</p>
+        <p class="summary" id="tagPreview"></p>`,
+      footer: saveFooter().replace('>Save<', '>Add disciplines<'),
+      mount(form) {
+        const sync = () => {
+          const list = splitTags(form.list.value);
+          const fresh = [...new Set(list)].filter((t) => !allTags().some((x) => sameTag(x, t)));
+          $('#tagPreview', form).innerHTML = list.length ? `${fresh.length} new${list.length > fresh.length ? ` · ${list.length - fresh.length} already exist` : ''}${fresh.length ? `: ${fresh.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('')}` : ''}` : 'Nothing entered yet.';
+        };
+        form.addEventListener('input', sync);
+        sync();
+      },
+      onSubmit(fd) {
+        const fresh = [];
+        for (const t of splitTags(fd.get('list'))) if (![...allTags(), ...fresh].some((x) => sameTag(x, t))) fresh.push(t);
+        if (!fresh.length) return 'Those disciplines already exist (or nothing was entered).';
+        commit((st) => { st.tagCatalogue = [...(st.tagCatalogue || []), ...fresh]; });
+        toast(`Added ${fresh.length} discipline${fresh.length === 1 ? '' : 's'}`);
+      },
+    });
+  }
+  function openAssignTagModal(tag) {
+    const people = [...state.people].sort((a, b) => a.name.localeCompare(b.name));
+    const roles = sortedDisciplines().filter((d) => state.people.some((p) => p.disciplineId === d.id));
+    modal({
+      title: `Who has "${tag}"?`,
+      wide: true,
+      body: `
+        <div class="field"><span>Tick everyone with this discipline</span>
+          <div class="quick-picks">
+            <button type="button" class="chip-toggle on" data-pick="all">Everyone</button>
+            <button type="button" class="chip-toggle on" data-pick="none">Clear</button>
+            ${roles.map((d) => `<button type="button" class="chip-toggle on" data-pick="d:${d.id}">${esc(d.name)}</button>`).join('')}
+          </div>
+          <div class="pick-list">${people.map((p) => `<label class="pick"><input type="checkbox" name="who" value="${p.id}" ${tagsOf(p).includes(tag) ? 'checked' : ''}>
+            <span class="avatar" style="background:${p.color || hashColor(p.name)}">${esc(initials(p.name))}</span><span>${esc(p.name)}<small>${esc([discName(p), ...tagsOf(p).filter((x) => x !== tag)].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+          <span class="hint" id="pickCount"></span>
+        </div>`,
+      mount(form) {
+        const count = () => { const n = form.querySelectorAll('input[name=who]:checked').length; $('#pickCount', form).textContent = `${n} ${n === 1 ? 'person' : 'people'} selected`; };
+        form.addEventListener('change', count); count();
+        form.querySelector('.quick-picks').addEventListener('click', (ev) => {
+          const b = ev.target.closest('[data-pick]'); if (!b) return;
+          const k = b.dataset.pick;
+          form.querySelectorAll('input[name=who]').forEach((x) => {
+            if (k === 'none') x.checked = false;
+            else if (k === 'all' || findPerson(x.value).disciplineId === k.slice(2)) x.checked = true;
+          });
+          count();
+        });
+      },
+      footer: saveFooter(),
+      onSubmit(fd) {
+        const want = new Set(fd.getAll('who'));
+        let added = 0, removed = 0;
+        commit((st) => {
+          for (const p of st.people) {
+            const has = tagsOf(p).includes(tag);
+            if (want.has(p.id) && !has) { p.disciplines = [...tagsOf(p), tag]; added++; }
+            if (!want.has(p.id) && has) { p.disciplines = tagsOf(p).filter((x) => x !== tag); removed++; }
+          }
+          if (!(st.tagCatalogue || []).includes(tag)) st.tagCatalogue = [...(st.tagCatalogue || []), tag];
+        });
+        toast(added || removed ? `${tag}: ${added ? `added to ${added}` : ''}${added && removed ? ', ' : ''}${removed ? `removed from ${removed}` : ''}` : 'No changes');
+      },
+    });
+  }
+  function renameTag(tag) {
+    const name = (prompt(`Rename "${tag}" for everyone who has it`, tag) || '').trim();
+    if (!name || name === tag) return;
+    const existing = allTags().find((x) => x !== tag && sameTag(x, name));
+    if (existing && !confirm(`"${existing}" already exists. Merge "${tag}" into it?`)) return;
+    const to = existing || name;
+    const n = state.people.filter((p) => tagsOf(p).includes(tag)).length;
+    commit((st) => {
+      for (const p of st.people) if (tagsOf(p).includes(tag)) p.disciplines = [...new Set(tagsOf(p).map((x) => (x === tag ? to : x)))];
+      st.tagCatalogue = [...new Set((st.tagCatalogue || []).map((x) => (x === tag ? to : x)))];
+    });
+    toast(existing ? `Merged into ${to}` : `Renamed to ${to}${n ? ` for ${n} ${n === 1 ? 'person' : 'people'}` : ''}`);
+  }
+  function deleteTag(tag) {
+    const n = state.people.filter((p) => tagsOf(p).includes(tag)).length;
+    if (!confirm(`Delete "${tag}"?${n ? ` It will be removed from ${n} ${n === 1 ? 'person' : 'people'}.` : ''}`)) return;
+    commit((st) => {
+      for (const p of st.people) p.disciplines = tagsOf(p).filter((x) => x !== tag);
+      st.tagCatalogue = (st.tagCatalogue || []).filter((x) => x !== tag);
+    });
+    toast('Discipline deleted — Ctrl+Z to undo');
+  }
+
   function openPersonModal(p) {
     const isNew = !p;
     p = p || { name: '', disciplines: [], disciplineId: '', capacity: 8 };
@@ -2418,6 +2528,10 @@
       }
       case 'new-person': openPersonModal(null); break;
       case 'new-discipline': addDiscipline(); break;
+      case 'bulk-tags': openBulkTagsModal(); break;
+      case 'assign-tag': openAssignTagModal(t.dataset.tag); break;
+      case 'rename-tag': renameTag(t.dataset.tag); break;
+      case 'delete-tag': deleteTag(t.dataset.tag); break;
       case 'rename-discipline': renameDiscipline(t.dataset.id); break;
       case 'delete-discipline': deleteDiscipline(t.dataset.id); break;
       case 'edit-person': openPersonModal(findPerson(t.dataset.id)); break;
@@ -2539,7 +2653,7 @@
       commit((st) => Object.assign(st, normalize(seed()))); toast('Sample data loaded — Ctrl+Z to undo');
     } else if (action === 'clear') {
       if (!confirm('Delete all people, projects and allocations?')) return;
-      commit((st) => Object.assign(st, { people: [], projects: [], allocations: [], holidays: [], shutdowns: [], disciplines: [] })); toast('Cleared — Ctrl+Z to undo');
+      commit((st) => Object.assign(st, { people: [], projects: [], allocations: [], holidays: [], shutdowns: [], disciplines: [], tagCatalogue: [] })); toast('Cleared — Ctrl+Z to undo');
     }
   }
 
@@ -2550,7 +2664,7 @@
     try {
       const data = JSON.parse(await file.text());
       if (!validData(data)) throw new Error('bad shape');
-      commit((st) => Object.assign(st, normalize({ people: data.people, projects: data.projects, allocations: data.allocations, holidays: data.holidays, shutdowns: data.shutdowns, disciplines: data.disciplines })));
+      commit((st) => Object.assign(st, normalize({ people: data.people, projects: data.projects, allocations: data.allocations, holidays: data.holidays, shutdowns: data.shutdowns, disciplines: data.disciplines, tagCatalogue: data.tagCatalogue })));
       toast('Data imported');
     } catch { toast('That file is not valid Baseline data'); }
   });
