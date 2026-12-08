@@ -816,7 +816,10 @@
       return `<tr>
         <td><div class="cell-person"><div class="avatar" style="background:${p.color || hashColor(p.name)}">${esc(initials(p.name))}</div><b>${esc(p.name)}</b></div></td>
         <td>${esc(p.role || '—')}</td>
-        <td>${esc(discName(p) || '—')}</td>
+        <td><select class="inline-select" data-person-disc="${p.id}" aria-label="Discipline for ${esc(p.name)}">
+          <option value="">No discipline</option>
+          ${sortedDisciplines().map((d) => `<option value="${d.id}" ${d.id === p.disciplineId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+          <option value="__new">+ New discipline…</option></select></td>
         <td>${esc(p.region || '—')}</td>
         <td class="num">${round1(p.capacity)}h</td>
         <td>${meter(thisWeek.util)}</td>
@@ -826,7 +829,7 @@
     }).join('');
     main.innerHTML = `<div class="page">
       <h2>People</h2><p class="lede">Your team, their capacity, and how booked they are.</p>
-      <div class="card"><div class="table-wrap"><table>
+      <div class="card"><div class="table-wrap"><table class="people-table">
         <thead><tr><th>Name</th><th>Role</th><th>Discipline</th><th>State / region</th><th class="num">Capacity/day</th><th>This week</th><th>Next 4 weeks</th><th class="num">Free (4 wks)</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="empty-state">No people yet.</td></tr>'}</tbody>
       </table></div></div>
@@ -2375,6 +2378,20 @@
         sel.value = opt.value;
       }
       sel.dataset.prev = sel.value;
+      return;
+    }
+    if (e.target.dataset.personDisc) {
+      // Change a person's discipline straight from the People table.
+      const pid = e.target.dataset.personDisc;
+      let did = e.target.value;
+      if (did === '__new') {
+        const d = addDiscipline();
+        if (!d) { render(); return; }
+        did = d.id;
+      }
+      const person = findPerson(pid);
+      commit((st) => { st.people.find((x) => x.id === pid).disciplineId = did; });
+      toast(`${person.name} is now in ${discNameById(did) || 'no discipline'}`);
       return;
     }
     if (id === 'projectFilter') {

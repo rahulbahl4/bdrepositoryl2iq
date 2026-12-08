@@ -517,3 +517,12 @@ tbody tr:hover { background: var(--panel-2); }
 @media (max-width: 720px) { .pick-list { grid-template-columns: 1fr; } }
 .brand .wordmark { font-weight: 900; font-size: 19px; letter-spacing: -0.04em; }
 .brand .wordmark i { font-style: normal; color: #ff5a1f; }
+.inline-select {
+  height: 30px; padding: 0 26px 0 8px; border-radius: 6px; border: 1px solid transparent; background-color: transparent;
+  font-size: 14px; color: var(--text); cursor: pointer; max-width: 210px;
+}
+.inline-select:hover { border-color: var(--border-strong); background-color: var(--panel); }
+.inline-select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); background-color: var(--panel); }
+.people-table th, .people-table td { padding: 10px 12px; }
+.people-table .hbar { min-width: 110px; }
+.people-table .inline-select { max-width: none; padding-right: 22px; }

@@ -50,7 +50,7 @@ A lightweight resource-planning app in the style of tools like Float: see who is
 - **Group by** None, Discipline or Project.
   - Project grouping shows a heading row per project (dates, phases, budget used), then each person booked on it. A final group lists people with no project in view.
   - Drag a booking onto a person's row under another project to move it to that project.
-- **Disciplines**: a managed list (add, rename, delete on the People page), picked from a dropdown on each person. Older free-text departments are converted automatically.
+- **Disciplines**: a managed list (add, rename, delete on the People page). Change anyone's discipline straight from the dropdown in the People table, including "+ New discipline…", or from their Edit form. Older free-text departments are converted automatically.
 - Search and filter by project.
 - Undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z).
 - Data is saved in the browser (localStorage). You can export/import JSON, export the schedule as CSV, or load sample data.
