@@ -526,3 +526,36 @@ tbody tr:hover { background: var(--panel-2); }
 .people-table th, .people-table td { padding: 10px 12px; }
 .people-table .hbar { min-width: 110px; }
 .people-table .inline-select { max-width: none; padding-right: 22px; }
+
+/* ---------- Discipline tags ---------- */
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 10px;
+  font-size: 12px; font-weight: 500; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); white-space: nowrap;
+}
+.tag-chip button { border: 0; background: none; padding: 0 0 0 2px; font-size: 14px; line-height: 1; color: var(--muted); cursor: pointer; }
+.tag-chip button:hover { color: var(--danger); }
+.tag-cell {
+  display: flex; flex-wrap: wrap; align-items: center; min-height: 30px; max-width: 260px; padding: 2px 6px; text-align: left;
+  border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; white-space: normal;
+}
+.tag-cell:hover, .tag-cell:focus-visible { border-color: var(--border-strong); background: var(--panel); outline: none; }
+.tag-input {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 38px; padding: 4px 6px;
+  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel); cursor: text; font-weight: 400;
+}
+.tag-input:focus-within { border-color: var(--accent); outline: 2px solid var(--accent-soft); }
+.field .tag-input input { flex: 1; min-width: 140px; width: auto; border: 0; padding: 4px; outline: none; background: transparent; }
+.tag-pop {
+  position: fixed; z-index: 120; width: 280px; padding: 12px; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--border); box-shadow: var(--shadow); display: grid; gap: 10px; font-size: 13.5px;
+}
+.tag-pop-head { font-weight: 700; }
+.tag-pop-list { display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.tag-pop-list label { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.tag-pop-list label:hover { background: var(--panel-2); }
+.tag-pop-list input { accent-color: var(--accent); }
+.tag-pop-add { display: flex; gap: 6px; }
+.tag-pop-add input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--panel); }
+.tag-pop-foot { display: flex; justify-content: flex-end; }
+.tag-pop-list { overflow-x: hidden; }
+.tag-pop-list label { min-width: 0; }

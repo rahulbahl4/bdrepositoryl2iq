@@ -52,6 +52,7 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const round1 = (n) => Math.round(n * 10) / 10;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const splitTags = (text) => String(text || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const LEAVE_TYPES = ['Annual leave', "Personal/carer's leave", 'Sick leave', 'Long service leave', 'RDO', 'Training', 'Conference', 'Site induction', 'Other'];
   const hrs = (n) => `${round1(n)}h`;
   const pct = (n) => `${Math.round(n)}%`;
@@ -93,6 +94,10 @@
         delete person.dept;
       }
       if (person.disciplineId && !d.disciplines.some((x) => x.id === person.disciplineId)) person.disciplineId = '';
+      // Disciplines (shown as "Discipline"): one or more free-text tags. Older data had a single `role` string.
+      if (!Array.isArray(person.disciplines)) person.disciplines = splitTags(person.role || '');
+      person.disciplines = [...new Set(person.disciplines.map((x) => String(x).trim()).filter(Boolean))];
+      delete person.role;
     }
     for (const pr of d.projects) {
       if (!Array.isArray(pr.phases)) pr.phases = [];
@@ -291,6 +296,10 @@
   const findDiscipline = (id) => state.disciplines.find((x) => x.id === id);
   const discName = (p) => (findDiscipline(p.disciplineId) || {}).name || '';
   const sortedDisciplines = () => [...state.disciplines].sort((a, b) => a.name.localeCompare(b.name));
+  const tagsOf = (p) => (Array.isArray(p.disciplines) ? p.disciplines : []);
+  // Every discipline tag in use, for suggestions.
+  const allTags = () => [...new Set(state.people.flatMap(tagsOf))].sort((a, b) => a.localeCompare(b));
+  const tagChips = (list) => list.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('');
   const projectUsed = (pr) => state.allocations.reduce((sum, a) => sum + (a.projectId === pr.id && a.type === 'task' ? hoursInRange(a, a.start, a.end) : 0), 0);
   const outsideProject = (a, pr) => !!pr && a.type === 'task' && ((pr.start && a.start < pr.start) || (pr.end && a.end > pr.end));
   const projectDatesLabel = (pr) => (pr.start && pr.end ? rangeLabel(pr.start, pr.end) : pr.start ? `From ${shortDate(pr.start)}` : pr.end ? `Until ${shortDate(pr.end)}` : '');
@@ -447,7 +456,7 @@
   // ----- schedule
   function visiblePeople() {
     const q = ui.search.trim().toLowerCase();
-    let list = state.people.filter((p) => !q || `${p.name} ${p.role} ${discName(p)}`.toLowerCase().includes(q));
+    let list = state.people.filter((p) => !q || `${p.name} ${tagsOf(p).join(' ')} ${discName(p)}`.toLowerCase().includes(q));
     if (ui.projectFilter) {
       const ids = new Set(state.allocations.filter((a) => a.projectId === ui.projectFilter).map((a) => a.personId));
       list = list.filter((p) => ids.has(p.id));
@@ -694,7 +703,7 @@
           <div class="avatar" style="background:${color}">${esc(initials(p.name))}</div>
           <div class="who">
             <div class="name">${esc(p.name)}</div>
-            <div class="role">${esc(p.role || discName(p))}${p.role || discName(p) ? ' · ' : ''}${p.region ? `${esc(p.region)} · ` : ''}${round1(p.capacity)}h/day</div>
+            <div class="role" title="${esc([discName(p), ...tagsOf(p)].filter(Boolean).join(' · '))}">${esc(tagsOf(p).join(', ') || discName(p))}${tagsOf(p).length || discName(p) ? ' · ' : ''}${p.region ? `${esc(p.region)} · ` : ''}${round1(p.capacity)}h/day</div>
             <div class="util" title="${hrs(st.scheduled)} scheduled of ${hrs(st.capacity)} capacity in view">
               <div class="meter ${meterCls}"><i style="width:${Math.min(100, st.util)}%"></i></div>
               <b class="${meterCls === 'over' ? 'over' : ''}">${pct(Math.min(st.util, 999))}</b>
@@ -821,7 +830,8 @@
           <option value="">No role</option>
           ${sortedDisciplines().map((d) => `<option value="${d.id}" ${d.id === p.disciplineId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
           <option value="__new">+ New role…</option></select></td>
-        <td>${esc(p.role || '—')}</td>
+        <td><button type="button" class="tag-cell" data-edit-tags="${p.id}" title="Change ${esc(p.name)}'s disciplines">
+          ${tagChips(tagsOf(p)) || '<span class="hint">+ Add</span>'}</button></td>
         <td>${esc(p.region || '—')}</td>
         <td class="num">${round1(p.capacity)}h</td>
         <td>${meter(thisWeek.util)}</td>
@@ -1608,7 +1618,7 @@
         const status = fit.overDays ? `<span class="s-bad">would be overbooked on ${fit.overDays} day${fit.overDays === 1 ? '' : 's'}</span>` : '<span class="s-ok">fits</span>';
         return `<div class="s-row">
           <div class="avatar" style="background:${p.color || hashColor(p.name)}">${esc(initials(p.name))}</div>
-          <div class="s-who"><b>${esc(p.name)}</b><span>${esc(discName(p) || 'No role')}${match ? '' : ' · different role'}</span></div>
+          <div class="s-who"><b>${esc(p.name)}</b><span title="${esc(tagsOf(p).join(', '))}">${esc(discName(p) || 'No role')}${match ? '' : ' · different role'}${tagsOf(p).length ? ` · ${esc(tagsOf(p).join(', '))}` : ''}</span></div>
           <div class="s-fit"><div class="meter ${fit.freePct < 20 ? 'over' : ''}"><i style="width:${Math.min(100, fit.freePct)}%"></i></div>
             <span>${pct(fit.freePct)} free · ${status}${notes.length ? ` · ${notes.join(', ')}` : ''}</span></div>
           <button type="button" class="btn sm" data-assign="${p.id}">Assign</button>
@@ -1968,24 +1978,100 @@
     }
   }
 
+  // Small pop-up from the People table: tick any known discipline, or type a new one. Saves as you go.
+  function openTagPopover(personId, anchor) {
+    closeTagPopover();
+    const pop = document.createElement('div');
+    pop.className = 'tag-pop'; pop.id = 'tagPop';
+    const draw = () => {
+      const p = findPerson(personId);
+      const mine = tagsOf(p);
+      const all = [...new Set([...allTags(), ...mine])].sort((a, b) => a.localeCompare(b));
+      pop.innerHTML = `<div class="tag-pop-head">${esc(p.name)}'s disciplines</div>
+        <div class="tag-pop-list">${all.map((t) => `<label><input type="checkbox" value="${esc(t)}" ${mine.includes(t) ? 'checked' : ''}> ${esc(t)}</label>`).join('') || '<span class="hint">None yet. Add one below.</span>'}</div>
+        <div class="tag-pop-add"><input placeholder="Add a new discipline" aria-label="New discipline"><button type="button" class="btn sm">Add</button></div>
+        <div class="tag-pop-foot"><button type="button" class="btn sm primary" data-done>Done</button></div>`;
+    };
+    const save = (next, msg) => {
+      commit((st) => { st.people.find((x) => x.id === personId).disciplines = next; }, { rerender: false });
+      // Redraw just the table cell so the pop-up stays open.
+      const cell = document.querySelector(`[data-edit-tags="${personId}"]`);
+      if (cell) cell.innerHTML = tagChips(next) || '<span class="hint">+ Add</span>';
+      if (msg) toast(msg);
+    };
+    draw();
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${r.bottom + 6 + pop.offsetHeight > window.innerHeight ? Math.max(8, r.top - pop.offsetHeight - 6) : r.bottom + 6}px`;
+    pop.addEventListener('change', (ev) => {
+      if (ev.target.type !== 'checkbox') return;
+      const p = findPerson(personId);
+      const next = ev.target.checked ? [...tagsOf(p), ev.target.value] : tagsOf(p).filter((t) => t !== ev.target.value);
+      save(next);
+    });
+    const addNew = () => {
+      const input = pop.querySelector('.tag-pop-add input');
+      const p = findPerson(personId);
+      const add = splitTags(input.value).filter((t) => !tagsOf(p).some((x) => x.toLowerCase() === t.toLowerCase()));
+      if (!add.length) { input.value = ''; return; }
+      save([...tagsOf(p), ...add], `Added ${add.join(', ')}`);
+      draw();
+      pop.querySelector('.tag-pop-add input').focus();
+    };
+    pop.addEventListener('click', (ev) => {
+      if (ev.target.closest('.tag-pop-add button')) addNew();
+      if (ev.target.closest('[data-done]')) { closeTagPopover(); render(); }
+    });
+    pop.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && ev.target.closest('.tag-pop-add')) { ev.preventDefault(); addNew(); }
+      if (ev.key === 'Escape') { closeTagPopover(); render(); }
+    });
+    pop.querySelector('input[type=checkbox], .tag-pop-add input').focus();
+  }
+  function closeTagPopover() { document.getElementById('tagPop')?.remove(); }
+  document.addEventListener('pointerdown', (ev) => {
+    const pop = document.getElementById('tagPop');
+    if (pop && !pop.contains(ev.target) && !ev.target.closest('[data-edit-tags]')) { closeTagPopover(); render(); }
+  });
+
   function openPersonModal(p) {
     const isNew = !p;
-    p = p || { name: '', role: '', disciplineId: '', capacity: 8 };
+    p = p || { name: '', disciplines: [], disciplineId: '', capacity: 8 };
     const discOpts = () => `<option value="">No role</option>${sortedDisciplines().map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}`;
     modal({
       title: isNew ? 'Add person' : 'Edit person',
       body: `
         <label class="field">Name<input name="name" value="${esc(p.name)}" required placeholder="e.g. Jordan Lee"></label>
-        <div class="grid2">
-          <label class="field">Discipline<input name="role" value="${esc(p.role)}" placeholder="e.g. PLC Programmer"></label>
-          <div class="field"><span>Role</span><div class="inline"><select name="disciplineId">${discOpts()}</select>
+        <div class="field"><span>Role</span><div class="inline"><select name="disciplineId">${discOpts()}</select>
             <button type="button" class="btn" id="quickDisc" title="Add a role">+ New</button></div></div>
-        </div>
+        <div class="field"><span>Disciplines</span>
+            <div class="tag-input" id="tagBox">${tagsOf(p).map((t) => `<span class="tag-chip" data-tag="${esc(t)}">${esc(t)}<button type="button" aria-label="Remove ${esc(t)}">&times;</button></span>`).join('')}
+              <input id="tagEntry" list="tagSugg" placeholder="${tagsOf(p).length ? 'Add another' : 'e.g. PLC Programmer'}" aria-label="Add a discipline"></div>
+            <datalist id="tagSugg">${allTags().map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+            <span class="hint" style="font-weight:400">Type and press Enter. Add as many as you like.</span></div>
         <label class="field">State / territory (for public holidays)${regionSelect(p.region || '', 'None (company-wide holidays only)')}</label>
         <label class="field">Work hours per day (Mon–Fri)<input type="number" name="capacity" min="0" max="24" step="0.5" value="${p.capacity}"></label>`,
       footer: saveFooter(isNew ? '' : `<button type="button" class="btn danger" id="delPerson">Delete</button>`),
       mount(form) {
         form.disciplineId.value = p.disciplineId || '';
+        const box = $('#tagBox', form), entry = $('#tagEntry', form);
+        const current = () => [...box.querySelectorAll('[data-tag]')].map((x) => x.dataset.tag);
+        const addTag = (raw) => {
+          for (const t of splitTags(raw)) {
+            if (current().some((x) => x.toLowerCase() === t.toLowerCase())) continue;
+            entry.insertAdjacentHTML('beforebegin', `<span class="tag-chip" data-tag="${esc(t)}">${esc(t)}<button type="button" aria-label="Remove ${esc(t)}">&times;</button></span>`);
+          }
+          entry.value = '';
+        };
+        entry.addEventListener('keydown', (ev) => {
+          if ((ev.key === 'Enter' || ev.key === ',') && entry.value.trim()) { ev.preventDefault(); addTag(entry.value); }
+          else if (ev.key === 'Enter') ev.preventDefault();
+          else if (ev.key === 'Backspace' && !entry.value) { const last = box.querySelector('[data-tag]:last-of-type'); if (last) last.remove(); }
+        });
+        entry.addEventListener('change', () => { if (allTags().includes(entry.value.trim())) addTag(entry.value); }); // picked from suggestions
+        entry.addEventListener('blur', () => { if (entry.value.trim()) addTag(entry.value); });
+        box.addEventListener('click', (ev) => { const x = ev.target.closest('.tag-chip button'); if (x) x.parentElement.remove(); else entry.focus(); });
         $('#quickDisc', form).addEventListener('click', () => {
           const d = addDiscipline();
           if (!d) return;
@@ -2005,7 +2091,9 @@
         const capacity = +fd.get('capacity');
         if (!name) return 'Name is required.';
         if (!(capacity >= 0 && capacity <= 24)) return 'Hours per day must be between 0 and 24.';
-        const data = { name, role: (fd.get('role') || '').trim(), disciplineId: fd.get('disciplineId') || '', region: (fd.get('region') || '').trim(), capacity };
+        const pending = $('#tagEntry', modalRoot).value;
+        const tags = [...new Set([...$('#tagBox', modalRoot).querySelectorAll('[data-tag]')].map((x) => x.dataset.tag).concat(splitTags(pending)))];
+        const data = { name, disciplines: tags, disciplineId: fd.get('disciplineId') || '', region: (fd.get('region') || '').trim(), capacity };
         commit((st) => { if (isNew) st.people.push({ id: uid(), ...data }); else Object.assign(st.people.find((x) => x.id === p.id), data); });
         toast(isNew ? 'Person added' : 'Saved');
       },
@@ -2304,6 +2392,9 @@
 
   // ---------------------------------------------------------------- other events
   document.addEventListener('click', (e) => {
+    const tagCell = e.target.closest('[data-edit-tags]');
+    if (tagCell) { openTagPopover(tagCell.dataset.editTags, tagCell); return; }
+    if (e.target.closest('#tagPop')) return;
     const t = e.target.closest('button, [data-person-edit], [data-project-edit]');
     if (!t) { $('#menuPop').hidden = true; return; }
     if (t.id !== 'menuBtn' && !t.closest('#menuPop')) $('#menuPop').hidden = true;
@@ -2439,7 +2530,7 @@
       const lines = [['Person', 'Role', 'Discipline', 'Type', 'Project', 'Project status', 'Win chance', 'Client', 'Start', 'End', 'Hours/day', 'Total hours', 'Tentative', 'Notes'].join(',')];
       for (const a of [...state.allocations].sort((x, y) => (x.start < y.start ? -1 : 1))) {
         const p = findPerson(a.personId) || {}, pr = findProject(a.projectId) || {};
-        lines.push([isSlot(a) ? 'Unfilled slot' : p.name, discNameById(allocDiscipline(a)), p.role || '', a.type === 'timeoff' ? `Time off: ${a.leaveType || 'Other'}` : isSlot(a) ? 'Unfilled slot' : 'Project',
+        lines.push([isSlot(a) ? 'Unfilled slot' : p.name, discNameById(allocDiscipline(a)), tagsOf(p).join('; '), a.type === 'timeoff' ? `Time off: ${a.leaveType || 'Other'}` : isSlot(a) ? 'Unfilled slot' : 'Project',
           pr.name, pr.status || '', pr.status === 'pipeline' ? `${pr.winChance}%` : '', pr.client, a.start, a.end, a.hoursPerDay, hoursInRange(a, a.start, a.end), a.tentative ? 'yes' : '', a.notes].map(q).join(','));
       }
       download(`baseline-schedule-${todayStr()}.csv`, lines.join('\n'), 'text/csv'); toast('CSV exported');
